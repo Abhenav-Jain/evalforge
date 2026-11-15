@@ -24,6 +24,10 @@ def _suite(name):
 @app.get("/")
 def index(): return FileResponse(os.path.join(ROOT, "index.html"))
 
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "suites": len(SUITES)}
+
 @app.get("/api/suites")
 def suites():
     out = []
