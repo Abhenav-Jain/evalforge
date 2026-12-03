@@ -3,4 +3,4 @@ services:
     name: evalforge
     runtime: docker
     plan: free
-    healthCheckPath: /api/suites
+    healthCheckPath: /api/health

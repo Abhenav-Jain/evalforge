@@ -1,0 +1,19 @@
+{
+  "accuracy": 0.8833333333333333,
+  "f1_approve": 0.8444444444444444,
+  "recall_approve": 0.7916666666666666,
+  "precision_approve": 0.9047619047619048,
+  "f1_reject": 0.9066666666666667,
+  "recall_reject": 0.9444444444444444,
+  "precision_reject": 0.8717948717948718,
+  "f1_macro": 0.8755555555555556,
+  "precision_macro": 0.8882783882783882,
+  "recall_macro": 0.8680555555555556,
+  "accuracy[region=north]": 0.8125,
+  "accuracy[region=south]": 0.8,
+  "accuracy[region=west]": 1.0,
+  "accuracy[region=east]": 0.9333333333333333,
+  "slice_min": 0.8,
+  "slice_gap": 0.19999999999999996,
+  "error_rate": 0.0
+}

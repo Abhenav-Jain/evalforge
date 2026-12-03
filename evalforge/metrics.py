@@ -60,9 +60,25 @@ def retrieval(rs, a):
 
 def latency(rs, a):
     l = [r.output.latency_s for r in rs if not r.output.error]
-    out = {"error_rate": sum(1 for r in rs if r.output.error) / len(rs) if rs else 0.0}
+    out = {"error_rate": sum(1 for r in rs if r.output.error) / len(rs) if rs else 0.0, "n_latency": len(l)}
     if l: out.update(latency_mean_s=sum(l) / len(l), latency_p50_s=_pct(l, .5), latency_p95_s=_pct(l, .95))
     return out
+
+def trials(rs, a):
+    """Nondeterminism-aware summary when a suite runs each case `trials:` times.
+    pass@trials = share of cases passing at least once; pass^trials = share passing every time."""
+    groups = defaultdict(list)
+    for r in rs:
+        groups[(r.variant, r.case.id)].append(r)
+    if not groups:
+        return {}
+    sizes = [len(v) for v in groups.values()]
+    if max(sizes) <= 1:
+        return {}
+    ok = ("passed", "xpass")
+    return {"pass@trials": sum(any(r.status in ok for r in v) for v in groups.values()) / len(groups),
+            "pass^trials": sum(all(r.status in ok for r in v) for v in groups.values()) / len(groups),
+            "n_trials": max(sizes)}
 
 def slices(rs, a):
     """Per-group metric (e.g. accuracy by region) + the gap between best and worst group -> fairness / data-slice checks."""
@@ -77,13 +93,14 @@ def slices(rs, a):
     return out
 
 REGISTRY = {"classification": classification, "regression": regression, "retrieval": retrieval,
-            "latency": latency, "slices": slices}
+            "latency": latency, "slices": slices, "trials": trials}
 
 def pass_stats(rs):
     st = defaultdict(int)
     for r in rs: st[r.status] += 1
     scored = st["passed"] + st["xpass"] + st["failed"]
-    out = {"n_cases": len(rs), "n_xfail": st["xfail"], "n_xpass": st["xpass"], "n_failed": st["failed"], "n_passed": st["passed"]}
+    out = {"n_cases": len({(r.variant, r.case.id) for r in rs}), "n_results": len(rs), "n_xfail": st["xfail"],
+           "n_xpass": st["xpass"], "n_failed": st["failed"], "n_passed": st["passed"]}
     if scored: out["pass_rate"] = (st["passed"] + st["xpass"]) / scored
     return out
 

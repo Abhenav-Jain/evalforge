@@ -116,13 +116,22 @@ def _(case, out, a, ctx):
 
 @check("llm_judge")
 def _(case, out, a, ctx):
-    if not llm_mod.judge_available(ctx.get("judge")): return None
+    cfg = ctx.get("judge")
+    if not llm_mod.judge_available(cfg): return None
     ref = f"\nReference answer: {as_str(case.expected)}" if case.expected is not None else ""
     cx = "\nRetrieved context:\n" + "\n".join(t for _, t in ctx_items(out)) if out.contexts and a.get("use_context") else ""
     prompt = (f"You are a strict evaluator. Rubric: {a['rubric']}\nInput: {as_str(case.input)}{cx}{ref}\n"
               f"Output to grade: {out.text}\nReturn ONLY JSON: {{\"score\": <0..1>, \"reason\": \"<short>\"}}")
-    m = re.search(r"\{.*\}", llm_mod.chat(ctx["judge"], prompt), re.S)
-    j = json.loads(m.group(0)); s = float(j["score"])
+    try:
+        raw = llm_mod.chat_cached(cfg, prompt, budget=ctx.get("budget"))
+    except llm_mod.BudgetExceeded:
+        return None  # skipped: `judge.max_calls` is a spend limit, not a quality failure
+    m = re.search(r"\{.*\}", raw, re.S)
+    if not m: return (False, f"judge returned no JSON: {raw[:120]!r}")
+    try:
+        j = json.loads(m.group(0)); s = float(j["score"])
+    except (ValueError, KeyError, TypeError):
+        return (False, f"judge returned invalid JSON: {m.group(0)[:120]!r}")
     return (s >= a.get("threshold", 0.7), f"judge score {s:.2f}: {j.get('reason', '')}")
 
 @check("python")
@@ -147,12 +156,14 @@ def run_checks(case: Case, out: Output, suite_checks: list, ctx: dict):
     if out.error and not any(s["type"] == "expects_error" for s in specs):
         return [CheckResult("target_error", False, out.error)]
     for s in specs:
-        t = s["type"]
+        t = s.get("type")
+        if t not in REGISTRY:
+            res.append(CheckResult(str(t), False, f"unknown check {t!r}; valid: {', '.join(sorted(REGISTRY))}")); continue
         try:
             r = REGISTRY[t](case, out, {k: v for k, v in s.items() if k not in ("type", "where")}, ctx)
             res.append(CheckResult(t, True, "", skipped=True) if r is None else CheckResult(t, bool(r[0]), r[1]))
         except KeyError as e:
-            res.append(CheckResult(t, False, f"unknown check or missing arg: {e}"))
+            res.append(CheckResult(t, False, f"missing argument for {t!r}: {e}"))
         except Exception as e:
             res.append(CheckResult(t, False, f"check crashed: {type(e).__name__}: {e}"))
     return res

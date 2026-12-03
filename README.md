@@ -108,7 +108,20 @@ baseline: {path: baseline.json, max_drop: 0.02}   # fail on regression vs the la
 ```bash
 python -m evalforge run my_suite.yaml                       # exit code 0 = pass, 1 = gate failed, 2 = config error
 python -m evalforge run my_suite.yaml --update-baseline     # accept the current run as the new baseline
+python -m evalforge doctor my_suite.yaml                    # validate config, dataset, target and keys before a run
+python -m evalforge run my_suite.yaml --dry-run             # print the plan (cases, checks, gates) and run nothing
+python -m evalforge run my_suite.yaml --json                # machine-readable report on stdout
+python -m evalforge run my_suite.yaml --junit results/junit.xml   # PR annotations in GitHub Actions
+python -m evalforge run my_suite.yaml --filter category=refusal --fail-fast
+python -m evalforge run my_suite.yaml --trials 3            # pass@trials / pass^trials for stochastic targets
+python -m evalforge diff results/run-a results/run-b        # metric deltas + new/fixed failures
 ```
+
+A run writes `report.json`, `report.md` and (with `--junit`) JUnit XML. Every report carries a
+**run manifest** (run id, git sha, suite and dataset hashes, target config, Python version, seed), so two
+results can be compared without guesswork. Gates are fail-closed: an empty `gates:` block never prints PASS,
+and a configured baseline that is missing fails the run instead of being skipped. `--strict-gates` also fails
+on warnings (missing gates, filtered runs).
 
 ## Quick start
 
@@ -146,8 +159,9 @@ These are weaknesses in the **demo systems**, tracked on purpose: that's the poi
 ## Dashboard
 
 A single-page UI served by FastAPI: pick a suite, **Run evaluation**, and inspect gates, metrics (▲▼ delta vs. the previous run), per-category
-breakdown, robustness and every case with its failing checks. The **Playground** sends your own input to the live target and shows its
-output and check results instantly.
+breakdown, robustness and every case with its failing checks. Runs execute in a background thread — the page polls progress, so a long LLM
+suite does not freeze the request — and the case table loads in pages instead of shipping every case at once. The **Playground** sends your
+own input to the live target and shows its output and check results instantly.
 
 **Security:** only allowlisted suites under `examples/` can be run from the UI, because `python`/`cli` targets execute code. Don't add an
 "upload your own suite" endpoint to a public deployment.
@@ -161,7 +175,7 @@ output and check results instantly.
 ## Project structure
 
 ```
-evalforge/        core framework: targets, checks, metrics, perturbations, runner, reports, CLI
+evalforge/        core framework: config validation, isolated loader, targets, checks, metrics, perturbations, runner, reports, CLI
 examples/         runnable suites (classifier, rag, llm_safety, liveprep_guardrail, liveprep_ws)
 tests/            unit + integration tests for the framework itself (run in CI)
 server.py         FastAPI dashboard backend      index.html   dashboard UI (no build step)
@@ -174,11 +188,12 @@ Dockerfile · render.yaml · .github/workflows/eval.yml
 - **Not exercised by the automated tests** (they need API keys or running servers): the `llm` target, the Gemini/OpenAI-compatible judge, the `http` target against a live server, and `liveprep_ws`.
 - `grounded_lexical` is a cheap offline *proxy* for groundedness; use `llm_judge` for real faithfulness scoring.
 - Example datasets are small and synthetic, so treat their numbers as demonstrations of the harness, not benchmarks of any real model.
-- Dashboard run history is in-memory and resets on restart.
+- Judge calls are cached in `~/.evalforge/judge-cache.sqlite` (override with `EVALFORGE_CACHE`) and can be capped per run with `judge: {max_calls: N}`; an exhausted budget skips the check instead of failing it.
+- Dashboard runs execute in a background thread with progress polling, and each run's report is written to `results/<run_id>/`; the run list is in-memory and resets on restart, the reports do not.
 
 ## Roadmap
 
-Ragas / DeepEval metric bridges · Playwright and Appium targets · SQL / Athena result store · trend dashboard · JUnit XML output.
+Ragas / DeepEval metric bridges · Playwright and Appium targets · SQL / Athena result store · trend dashboard · `evalforge init` scaffold.
 
 ## License
 
